@@ -32,6 +32,10 @@ ENV/
 htmlcov/
 .mypy_cache/
 .ruff_cache/
+run_tests*
+test_gemini*
+test_ollama.py
+test_render.py
 
 # Generated CAD Outputs & Temporary Files
 outputs/*

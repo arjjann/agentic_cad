@@ -6,6 +6,10 @@ dependencies:
   - python=3.11
   - cadquery
   - pip
+  - pydantic>=2.0
+  - pytest
+  - python-dotenv
+  - pip
   - pip:
       - langgraph
       - langchain
@@ -14,3 +18,4 @@ dependencies:
       - python-dotenv
       - pytest
       - mcp>=2.0.0
+      - -e .
