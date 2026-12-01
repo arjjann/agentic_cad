@@ -43,24 +43,50 @@ def eval_constraint(expression: str, values: dict) -> bool:
 
 def derive_expected_bbox(plan: dict) -> list:
     """Derive the bounding box for recognized simple geometry."""
+
     values = {
         p["name"]: p["value"]
         for p in plan["parameters"]
     }
 
-    # Rectangular plate / box
-    required = ("length", "width", "thickness")
+    # Rectangular block or plate.
+    height_key = (
+        "height" if "height" in values
+        else "thickness" if "thickness" in values
+        else None
+    )
 
-    if all(name in values for name in required):
+    if all(name in values for name in ("length", "width")) and height_key:
         return [
             values["length"],
             values["width"],
-            values["thickness"],
+            values[height_key],
         ]
 
-    # No recognized deterministic rule
     return plan.get("expected_bbox_mm", [])
 
+def derive_expected_volume(plan: dict) -> float | None:
+    """Calculate volume for a simple rectangular base solid."""
+
+    values = {
+        p["name"]: p["value"]
+        for p in plan["parameters"]
+    }
+
+    if all(name in values for name in ("length", "width", "height")):
+        has_only_base = (
+            len(plan["features"]) == 1
+            and plan["features"][0]["kind"] == "base_solid"
+        )
+
+        if has_only_base:
+            return (
+                values["length"]
+                * values["width"]
+                * values["height"]
+            )
+
+    return None
 
 def validate_plan(plan: dict) -> list:
     """Deterministic plan checks. Returns readable issues (empty list = valid)."""
@@ -85,6 +111,60 @@ def validate_plan(plan: dict) -> list:
             issues.append(f"feature {f['id']} uses unknown parameters {unknown_params}")
         seen.add(f["id"])
 
+        # Required parameters for recognized feature types.
+    required_feature_params = {
+        "base_solid": {"length", "width", "height"},
+        "fillet": {"fillet_radius"},
+        "chamfer": {"chamfer_distance"},
+        "hole": {"hole_diameter"},
+        "hole_pattern": {"hole_diameter", "hole_count"},
+    }
+
+    for feature in plan["features"]:
+        required = required_feature_params.get(feature["kind"], set())
+
+        missing = required - set(feature["parameters"])
+
+        if missing:
+            issues.append(
+                f"feature {feature['id']} ({feature['kind']}) "
+                f"is missing required parameters: {sorted(missing)}"
+            )
+        if feature["count"] < 1 or feature["count"] > 10000:
+            issues.append(
+                f"feature {feature['id']} has invalid count: {feature['count']}"
+            )
+
+            summary = plan["requirements_summary"].lower()
+
+            if "rectangular block" in summary:
+                if len(plan["features"]) != 1:
+                    issues.append(
+                        "A simple rectangular block must have exactly one feature. "
+                        "Do not add unrequested fillets, chamfers, or other features."
+                    )
+
+                elif plan["features"][0]["kind"] != "base_solid":
+                    issues.append(
+                        "A simple rectangular block must use one base_solid feature."
+                    )
+
+                else:
+                    feature = plan["features"][0]
+                    required = {"length", "width", "height"}
+                    missing = required - set(feature["parameters"])
+
+                    if missing:
+                        issues.append(
+                            f"Rectangular block feature is missing parameters: "
+                            f"{sorted(missing)}"
+                        )
+
+                    if feature["count"] != 1:
+                        issues.append(
+                            "A simple rectangular block must have count = 1."
+                        )
+
     for c in plan["constraints"]:
         try:
             if not eval_constraint(c["expression"], values):
@@ -93,9 +173,16 @@ def validate_plan(plan: dict) -> list:
         except (ValueError, SyntaxError, ZeroDivisionError, TypeError) as exc:
             issues.append(f"constraint cannot be evaluated: {c['expression']} -> {exc}")
 
-    if any(v <= 0 for v in plan["expected_bbox_mm"]):
-        issues.append(f"expected_bbox_mm must be positive, got {plan['expected_bbox_mm']}")
-    return issues
+    bbox = plan["expected_bbox_mm"]
+
+    if len(bbox) != 3:
+        issues.append(
+            f"expected_bbox_mm must contain exactly 3 dimensions, got {bbox}"
+        )
+    elif any(v <= 0 for v in bbox):
+        issues.append(
+            f"expected_bbox_mm must be positive, got {bbox}"
+    )
 
 
 # ----------------------------------------------------------------------------- node
@@ -130,15 +217,20 @@ def design_expert(state: State) -> dict:
         plan = structured.invoke([("system", DESIGN_SYSTEM), ("human", prompt)])
         plan = plan.model_dump() if hasattr(plan, "model_dump") else plan
         derived_bbox = derive_expected_bbox(plan)
-        if derived_bbox and any(v <= 0 for v in plan["expected_bbox_mm"]):
+
+        if derived_bbox:
             plan["expected_bbox_mm"] = derived_bbox
-        
+                
         issues = validate_plan(plan)
         if not issues:
             break
 
-    base = {"plan": plan, "plan_retries": plan_retries, "code_retries": 0,   # new plan -> fresh code retries
-            "error_kind": "", "error": "", "status": ""}
+        derived_volume = derive_expected_volume(plan)
+        if derived_volume is not None:
+            plan["expected_volume_mm3"] = derived_volume
+
+    base = {"plan": plan, "plan_retries": plan_retries, "code_retries": 0,
+        "error_kind": "", "error": "", "status": "planned"}
 
     if issues:                                               # could not produce a valid plan
         msg = "plan failed validation: " + "; ".join(issues)

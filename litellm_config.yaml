@@ -1,0 +1,24 @@
+model_list:
+
+  # - model_name: gemini-model
+  #   litellm_params:
+  #     model: gemini/gemini-4-hydrogen
+  #     api_key: os.environ/GEMINI_API_KEY
+
+  - model_name: openrouter-model
+    litellm_params:
+      model: openrouter/~openai/gpt-sol-latest
+      api_key: os.environ/OPENROUTER_API_KEY
+
+  - model_name: cloudflare-model
+    litellm_params:
+      model: cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast
+      api_key: os.environ/CLOUDFLARE_API_KEY
+
+  - model_name: opencode-go-model
+    litellm_params:
+      model: opencode_go/glm-5.3-flash
+      api_key: os.environ/OPENCODE_API_KEY
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

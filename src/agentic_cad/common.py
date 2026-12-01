@@ -17,6 +17,9 @@ def set_progress(callback):
 def get_llm():
     """Create the Gemini model used by the agents."""
     # from langchain_google_genai import ChatGoogleGenerativeAI
+    
+    import os
+    from langchain_openai import ChatOpenAI
     from langchain_ollama import ChatOllama
 
     # return ChatGoogleGenerativeAI(
@@ -24,10 +27,25 @@ def get_llm():
     #     temperature=0,
     #     max_tokens=4000,
     # )
-    return ChatOllama(
-            model=MODEL,
+    provider = os.getenv("LLM_PROVIDER", "ollama").lower()
+
+    if provider== "ollama" :
+        return ChatOllama(
+                model=MODEL,
+                temperature=0,
+        )
+    elif provider== "litellm":
+        return ChatOpenAI(
+            model=os.getenv("LITELLM_MODEL", "openrouter-model"),
+            base_url="http://localhost:4000/v1",
+            api_key=os.environ["LITELLM_MASTER_KEY"],
             temperature=0,
-    )
+            max_tokens=1024,
+        )
+    else:
+        raise ValueError(f"Unsupporterd LLM provider:{provider}: error in common.py")
+
+
 
 
 def log(state: State, msg: str) -> list:

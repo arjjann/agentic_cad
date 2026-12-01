@@ -69,7 +69,23 @@ def _check_holes_fit(body, face, points, diameter, who):
                 f"{who}: hole d={diameter:g} at ({x:g}, {y:g}) does not fit on the {face} face "
                 f"(x {bb.xmin:g}..{bb.xmax:g}, y {bb.ymin:g}..{bb.ymax:g})")
 
-
+def circular_through_holes(
+    shape,
+    pcd,
+    hole_diameter,
+    hole_count
+):
+    return (
+        shape.faces(">Z")
+        .workplane()
+        .polarArray(
+            pcd / 2,
+            0,
+            360,
+            hole_count
+        )
+        .hole(hole_diameter)
+    )
 # ----------------------------------------------------------------------------- base solids
 @operation("base_solid")
 def box(length, width, height, centered=True):
