@@ -1,9 +1,20 @@
+
 """Helpers shared by the nodes."""
 
+import os
 from typing import Callable, Optional
+
+from langchain_openai import ChatOpenAI
+
 from .state import MODEL, State
 
+
+class MissingCredentialsError(RuntimeError):
+    """Raised when required LLM credentials are missing."""
+
+
 _progress_callback: Optional[Callable[[str], None]] = None
+
 
 def set_progress(callback):
     """Set the progress callback and return the previous callback."""
@@ -14,38 +25,37 @@ def set_progress(callback):
 
     return previous
 
+
 def get_llm():
-    """Create the Gemini model used by the agents."""
-    # from langchain_google_genai import ChatGoogleGenerativeAI
-    
-    import os
-    from langchain_openai import ChatOpenAI
-    from langchain_ollama import ChatOllama
+    """Create the LiteLLM-backed model used by the agents."""
 
-    # return ChatGoogleGenerativeAI(
-    #     model=MODEL,
-    #     temperature=0,
-    #     max_tokens=4000,
-    # )
-    provider = os.getenv("LLM_PROVIDER", "ollama").lower()
+    provider = os.getenv("LLM_PROVIDER", "litellm").lower()
 
-    if provider== "ollama" :
-        return ChatOllama(
-                model=MODEL,
-                temperature=0,
+    if provider != "litellm":
+        raise ValueError(
+            f"Unsupported LLM provider: {provider}. "
+            "This project is configured to use LiteLLM only."
         )
-    elif provider== "litellm":
-        return ChatOpenAI(
-            model=os.getenv("LITELLM_MODEL", "openrouter-model"),
-            base_url="http://localhost:4000/v1",
-            api_key=os.environ["LITELLM_MASTER_KEY"],
-            temperature=0,
-            max_tokens=1024,
+
+    api_key = os.getenv("LITELLM_MASTER_KEY")
+
+    if not api_key:
+        raise MissingCredentialsError(
+            "LITELLM_MASTER_KEY is not configured."
         )
-    else:
-        raise ValueError(f"Unsupporterd LLM provider:{provider}: error in common.py")
 
-
+    return ChatOpenAI(
+        model=os.getenv("LITELLM_MODEL", "openrouter-model"),
+        base_url=os.getenv(
+            "LITELLM_BASE_URL",
+            "http://localhost:4000/v1",
+        ),
+        api_key=api_key,
+        temperature=0,
+        max_tokens=4096,
+        timeout=120,
+        max_retries=2,
+    )
 
 
 def log(state: State, msg: str) -> list:

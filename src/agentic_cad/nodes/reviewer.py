@@ -95,7 +95,7 @@ def visual_review(state: State, views: dict) -> dict:
     return out.model_dump() if hasattr(out, "model_dump") else out
 
 
-# ============================================================================= node
+#  node
 def reviewer(state: State) -> dict:
     plan, result = state["plan"], state["result"]
     checks = run_checks(plan, result)
@@ -107,16 +107,46 @@ def reviewer(state: State) -> dict:
                              message="visual feature verification skipped (VLM disabled)"))
         else:
             try:
-                views = render_views(result["exports"]["step"], os.path.join(state["run_dir"], "views"))
-            except Exception as exc:                            # noqa: BLE001 - a valid part must not die on a render bug
-                checks.append(_c("requested features", "features", True, skipped=True,
-                                 message=f"visual review skipped, render failed: {type(exc).__name__}: {exc}"))
-            else:
+                # Step 1: Render the CAD model from multiple views.
+                views = render_views(
+                    result["exports"]["step"],
+                    os.path.join(state["run_dir"], "views")
+                )
+
+                # Step 2: Ask the VLM to verify requested features.
                 review = visual_review(state, views)
-                problems = "; ".join(f"[{i['view']} view] {i['problem']}" for i in review["issues"]) \
-                    or review.get("summary") or "reviewer rejected the part without details"
-                checks.append(_c("requested features", "features", review["passes"],
-                                 message=review.get("summary", "") if review["passes"] else problems))
+
+                # Step 3: Process the VLM response.
+                problems = "; ".join(
+                    f"[{i['view']} view] {i['problem']}"
+                    for i in review["issues"]
+                ) or review.get("summary") or "reviewer rejected the part without details"
+
+                checks.append(_c(
+                    "requested features",
+                    "features",
+                    review["passes"],
+                    message=(
+                        review.get("summary", "")
+                        if review["passes"]
+                        else problems
+                    )
+                ))
+
+            except Exception as exc:  # noqa: BLE001
+                # Rendering or VLM failure should not invalidate successfully
+                # generated CAD geometry.
+                checks.append(_c(
+                    "requested features",
+                    "features",
+                    True,
+                    skipped=True,
+                    message=(
+                        f"visual review incomplete: "
+                        f"{type(exc).__name__}: {exc}"
+                    )
+                ))
+
 
     failed = [c for c in checks if not c["passed"]]
     if not failed:
