@@ -52,7 +52,7 @@ def get_llm():
         ),
         api_key=api_key,
         temperature=0,
-        max_tokens=4096,
+        max_tokens=1024,
         timeout=120,
         max_retries=2,
     )

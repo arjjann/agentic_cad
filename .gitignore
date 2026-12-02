@@ -34,10 +34,10 @@ htmlcov/
 .ruff_cache/
 run_tests*
 test_gemini*
-test_ollama.py
-test_renderer.py
-test_design_expert.py
-test_script_writer
+test_ollama.py*
+test_renderer.py*
+test_design_expert.py*
+test_script_writer.py*
 
 # Generated CAD Outputs & Temporary Files
 outputs/*
